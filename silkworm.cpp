@@ -18,6 +18,8 @@
 
 #include "rlp/rlp.hpp"
 
+using namespace silkworm;
+
 int main() {
   std::cout << "Silkworm is under construction 🏗\n";
   std::cout << "rlp(100) = ";
