@@ -14,13 +14,15 @@
    limitations under the License.
 ]]
 
+file(GLOB db_test_SRC "../db/*_test.cpp")
 file(GLOB rlp_test_SRC "../rlp/*_test.cpp")
 
 add_executable(tests
   main.cpp
+  ${db_test_SRC}
   ${rlp_test_SRC})
 
-target_link_libraries(tests PUBLIC rlp)
+target_link_libraries(tests PUBLIC db rlp)
 
 add_test(
   NAME tests
