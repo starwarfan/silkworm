@@ -14,21 +14,17 @@
    limitations under the License.
 ]]
 
-find_package(Boost 1.62 REQUIRED COMPONENTS filesystem)
+hunter_add_package(Boost COMPONENTS filesystem)
+find_package(Boost CONFIG REQUIRED COMPONENTS filesystem)
 
-if(MSVC)
-  find_package(LMDB)
-else()
-  find_path(LMDB_INCLUDE_DIR  NAMES lmdb.h PATHS "$ENV{LMDB_DIR}/include")
-  find_library(LMDB_LIBRARIES NAMES lmdb   PATHS "$ENV{LMDB_DIR}/lib" )
-endif()
-if(NOT LMDB_LIBRARIES OR NOT LMDB_INCLUDE_DIR)
-  message(FATAL_ERROR "lmdb library not found")
-endif()
+hunter_add_package(lmdb)
+find_package(liblmdb CONFIG REQUIRED)
 
-file(GLOB db_SRC "*.cpp")
-list(FILTER db_SRC EXCLUDE REGEX "_test\.cpp")
+hunter_add_package(lmdbxx)
+find_package(lmdbxx CONFIG REQUIRED)
 
-add_library(db ${db_SRC})
-target_include_directories(db PUBLIC "../externals" ${Boost_INCLUDE_DIRS} ${LMDB_INCLUDE_DIR})
-target_link_libraries(db PUBLIC ${Boost_LIBRARIES} ${LMDB_LIBRARIES})
+file(GLOB SILKWORM_DB_SRC "*.cpp" ".hpp")
+list(FILTER SILKWORM_DB_SRC EXCLUDE REGEX "_test\.cpp")
+
+add_library(silkworm_db ${SILKWORM_DB_SRC})
+target_link_libraries(silkworm_db PUBLIC Boost::filesystem liblmdb::lmdb lmdbxx::lmdbxx)
