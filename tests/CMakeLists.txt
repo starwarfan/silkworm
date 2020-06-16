@@ -17,4 +17,4 @@
 file(GLOB_RECURSE SILKWORM_TEST_SRC "../*_test.cpp")
 
 add_executable(tests main.cpp ${SILKWORM_TEST_SRC})
-target_link_libraries(tests PUBLIC "${SILKWORM_LIBS}")
+target_link_libraries(tests PRIVATE "${SILKWORM_LIBS}")
