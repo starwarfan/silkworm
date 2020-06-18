@@ -21,6 +21,7 @@
 #include <stdint.h>
 
 #include <array>
+#include <gsl/span>
 #include <string_view>
 
 namespace silkworm::eth {
@@ -34,6 +35,8 @@ constexpr size_t kAddressLength{20};
 using Hash = std::array<char, kHashLength>;
 
 using Address = std::array<char, kAddressLength>;
+
+using AddressRef = gsl::span<const char, kAddressLength>;
 
 // input will be truncated if necessary
 Address HexToAddress(std::string_view hex);
