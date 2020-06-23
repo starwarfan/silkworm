@@ -29,11 +29,16 @@ class State {
   State(const State&) = delete;
   State& operator=(const State&) = delete;
 
-  bool Exists(AddressRef address);
+  bool Exists(AddressRef address) const;
 
-  intx::uint256 GetBalance(AddressRef address);
+  intx::uint256 GetBalance(AddressRef address) const;
+  void AddBalance(AddressRef address, const intx::uint256& addend);
+  void SubBalance(AddressRef address, const intx::uint256& subtrahend);
 
-  uint64_t GetNonce(AddressRef address);
+  uint64_t GetNonce(AddressRef address) const;
+  void SetNonce(AddressRef address, uint64_t nonce);
+
+  uint64_t GetRefund() const;
 };
 
 }  // namespace silkworm::eth
