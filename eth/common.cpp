@@ -24,6 +24,12 @@ Address HexToAddress(std::string_view hex) {
   Address a;
   a.fill(0);
   static constexpr size_t kMaxNibbles = 2 * kAddressLength;
+
+  // remove 0x
+  if (hex.length() >= 2 && hex[0] == '0' && (hex[1] == 'x' || hex[1] == 'X')) {
+    hex = hex.substr(2);
+  }
+
   if (hex.length() <= kMaxNibbles) {
     boost::algorithm::unhex(hex.begin(), hex.end(), a.begin());
   } else {
