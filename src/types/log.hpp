@@ -17,10 +17,9 @@
 #ifndef SILKWORM_TYPES_LOG_H_
 #define SILKWORM_TYPES_LOG_H_
 
+#include <evmc/evmc.hpp>
 #include <string>
 #include <vector>
-
-#include "common.hpp"
 
 namespace silkworm {
 
