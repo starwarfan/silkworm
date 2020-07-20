@@ -18,6 +18,7 @@
 #define SILKWORM_CHAIN_BLOCK_CHAIN_H_
 
 #include "config.hpp"
+#include "db/database.hpp"
 
 namespace silkworm {
 
@@ -26,12 +27,16 @@ class BlockChain {
   BlockChain(const BlockChain&) = delete;
   BlockChain& operator=(const BlockChain&) = delete;
 
-  BlockChain() = default;
+  explicit BlockChain(db::Database* db);
 
   const ChainConfig& config() const { return config_; }
 
+  std::optional<BlockHeader> get_header(uint64_t block_number,
+                                        const evmc::bytes32& block_hash) const;
+
  private:
   ChainConfig config_{kEthMainnetChainConfig};
+  db::Database* db_{nullptr};
 };
 }  // namespace silkworm
 
