@@ -49,7 +49,7 @@ int main(int argc, char *argv[]) {
     data_dir.create_tree();
     db::EnvConfig db_config{data_dir.get_chaindata_path().string()};
     db::MapConfig index_config = storage ? db::table::kStorageHistory : db::table::kAccountHistory;
-    const char *stage_key = storage ? db::stages::kStorageHistoryIndexKey : db::stages::kAccountHistoryKey;
+    const char *stage_key = storage ? db::stages::kStorageHistoryIndexKey : db::stages::kAccountHistoryIndexKey;
 
     try {
         auto env{db::open_env(db_config)};
