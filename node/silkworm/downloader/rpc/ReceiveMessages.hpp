@@ -21,13 +21,11 @@
 
 namespace silkworm::rpc {
 
-class ReceiveMessages: public rpc::AsyncOutStreamingCall<sentry::Sentry, sentry::MessagesRequest, sentry::InboundMessage> {
+class ReceiveMessages: public rpc::OutStreamingCall<sentry::Sentry, sentry::MessagesRequest, sentry::InboundMessage> {
   public:
-    ReceiveMessages();
+    enum Scope {BlockRequests, BlockAnnouncements};
 
-    using SentryRpc::on_receive_reply;
-
-    static std::shared_ptr<ReceiveMessages> make() {return std::make_shared<ReceiveMessages>();}
+    ReceiveMessages(Scope scope);
 };
 
 }
