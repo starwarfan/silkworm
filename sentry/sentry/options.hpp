@@ -20,11 +20,17 @@ limitations under the License.
 #include <vector>
 #include <silkworm/rpc/server/wait_strategy.hpp>
 #include "enode_url.hpp"
+#include "nat_option.hpp"
 
 namespace silkworm::sentry {
 
 struct Options {
     std::string api_address{"127.0.0.1:9091"};
+
+    // RLPx TCP port
+    uint16_t port{30303};
+
+    NatOption nat;
 
     // initialized in the constructor based on hardware_concurrency
     uint32_t num_contexts{0};
