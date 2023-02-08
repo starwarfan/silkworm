@@ -16,11 +16,12 @@
 
 #pragma once
 
+#include <tl/expected.hpp>
+
 namespace silkworm {
 
 // Error codes for RLP and other decoding
-enum class [[nodiscard]] DecodingResult{
-    kOk = 0,
+enum class [[nodiscard]] DecodingError{
     kOverflow,
     kLeadingZero,
     kInputTooShort,
@@ -35,7 +36,9 @@ enum class [[nodiscard]] DecodingResult{
     kUnexpectedEip2718Serialization,
     kInvalidHashesLength,  // trie::Node decoding
     kInvalidMasksSubsets,  // trie::Node decoding
-
 };
+
+// TODO(C++23) Switch to std::expected
+using DecodingResult = tl::expected<void, DecodingError>;
 
 }  // namespace silkworm
