@@ -19,6 +19,8 @@
 #include <silkworm/common/base.hpp>
 #include <silkworm/sentry/common/message.hpp>
 
+#include "disconnect_reason.hpp"
+
 namespace silkworm::sentry::rlpx {
 
 struct DisconnectMessage {
@@ -29,7 +31,7 @@ struct DisconnectMessage {
     [[nodiscard]] static DisconnectMessage from_message(const sentry::common::Message& message);
 
     static const uint8_t kId;
-    uint8_t reason{0};
+    DisconnectReason reason{DisconnectReason::DisconnectRequested};
 };
 
 }  // namespace silkworm::sentry::rlpx
