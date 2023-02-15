@@ -23,4 +23,5 @@ enum class DisconnectReason : uint8_t {
     UselessPeer = 3,
     TooManyPeers = 4,
     ClientQuitting = 8,
+    PingTimeout = 11,
 };
