@@ -36,6 +36,8 @@ class Discovery {
         size_t max_count,
         std::vector<common::EnodeUrl> exclude_urls);
 
+    bool is_static_peer_url(const common::EnodeUrl& peer_url);
+
   private:
     const std::vector<common::EnodeUrl> peer_urls_;
 };
