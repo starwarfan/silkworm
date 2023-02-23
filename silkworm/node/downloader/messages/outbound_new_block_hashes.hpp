@@ -16,7 +16,6 @@
 
 #pragma once
 
-#include <silkworm/node/downloader/internals/header_chain.hpp>
 #include <silkworm/node/downloader/packets/new_block_hashes_packet.hpp>
 
 #include "outbound_message.hpp"
