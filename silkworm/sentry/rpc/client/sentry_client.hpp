@@ -35,7 +35,10 @@ class SentryClient : public api::api_common::SentryClient {
     SentryClient(SentryClient&&) = default;
     SentryClient& operator=(SentryClient&&) = default;
 
-    std::shared_ptr<api::api_common::Service> service() override;
+    boost::asio::awaitable<std::shared_ptr<api::api_common::Service>> service() override;
+
+    void on_disconnect(std::function<boost::asio::awaitable<void>()> callback) override;
+    boost::asio::awaitable<void> reconnect() override;
 
   private:
     std::shared_ptr<SentryClientImpl> p_impl_;
