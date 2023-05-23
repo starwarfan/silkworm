@@ -8,8 +8,8 @@
         },
         "response": {
             "error": {
-                "code": -38001,
-                "message": "Unknown payload"
+                "code": -32602,
+                "message": "missing value for required argument 0"
             },
             "id": 1,
             "jsonrpc": "2.0"
