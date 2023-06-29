@@ -22,6 +22,7 @@
 #include <silkworm/infra/concurrency/task.hpp>
 
 #include <silkworm/sentry/common/ecc_key_pair.hpp>
+#include <silkworm/sentry/discovery/node_db/node_db.hpp>
 
 namespace silkworm::sentry::discovery::disc_v4 {
 
@@ -29,7 +30,10 @@ class DiscoveryImpl;
 
 class Discovery {
   public:
-    Discovery(uint16_t server_port, std::function<common::EccKeyPair()> node_key);
+    Discovery(
+        uint16_t server_port,
+        std::function<common::EccKeyPair()> node_key,
+        node_db::NodeDb& node_db);
     ~Discovery();
 
     Discovery(const Discovery&) = delete;

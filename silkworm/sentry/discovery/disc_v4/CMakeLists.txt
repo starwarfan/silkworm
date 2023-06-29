@@ -29,7 +29,7 @@ target_include_directories(${TARGET} PUBLIC "${SILKWORM_MAIN_DIR}")
 target_link_libraries(
   ${TARGET}
   PUBLIC silkworm_infra silkworm_sentry_common
-  PRIVATE Boost::thread stbrumme_keccak silkworm_core
+  PRIVATE Boost::thread stbrumme_keccak silkworm_core silkworm_sentry_node_db
 )
 
 # unit tests
