@@ -14,14 +14,14 @@
    limitations under the License.
 */
 
-#include "json_rpc_validator.hpp"
+#include "validator.hpp"
 
 #include <absl/strings/match.h>
 #include <catch2/catch.hpp>
 
 #include <silkworm/rpc/test/api_test_database.hpp>
 
-namespace silkworm::rpc::http {
+namespace silkworm::rpc::json_rpc {
 
 //! Ensure JSON RPC spec has been loaded before creating JsonRpcValidator instance
 static JsonRpcValidator create_validator_for_test() {
@@ -489,4 +489,4 @@ TEST_CASE("rpc::http::JsonRpcValidator validates spec test request", "[rpc][http
     }
 }
 
-}  // namespace silkworm::rpc::http
+}  // namespace silkworm::rpc::json_rpc
