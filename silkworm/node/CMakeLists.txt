@@ -16,40 +16,32 @@
 
 include("${SILKWORM_MAIN_DIR}/cmake/common/targets.cmake")
 
-add_subdirectory(db/etl)
+add_subdirectory(db)
 
-find_package(absl REQUIRED)
+find_package(absl REQUIRED strings)
 find_package(asio-grpc REQUIRED)
 find_package(Boost REQUIRED headers container)
-find_package(nlohmann_json REQUIRED)
 find_package(gRPC REQUIRED)
 find_package(magic_enum REQUIRED)
 find_package(Microsoft.GSL REQUIRED)
 find_package(Protobuf REQUIRED)
-find_package(roaring REQUIRED)
 
 set(SILKWORM_NODE_PUBLIC_LIBS
     silkworm_core
+    silkworm_db
     silkworm_infra
     silkworm_sentry
     silkworm_snapshots
-    absl::btree
-    absl::flat_hash_map
-    absl::flat_hash_set
     asio-grpc::asio-grpc
     Boost::container
     Boost::headers
     gRPC::grpc++
-    mdbx-static
-    nlohmann_json::nlohmann_json
     protobuf::libprotobuf
-    roaring::roaring
 )
 
 # cmake-format: off
 set(SILKWORM_NODE_PRIVATE_LIBS
     absl::strings
-    cborcpp
     evmone
     magic_enum::magic_enum
     Microsoft.GSL::GSL
@@ -62,5 +54,5 @@ silkworm_library(
   silkworm_node
   PUBLIC ${SILKWORM_NODE_PUBLIC_LIBS}
   PRIVATE ${SILKWORM_NODE_PRIVATE_LIBS}
-  EXCLUDE_REGEX "db/etl"
+  EXCLUDE_REGEX "db"
 )
