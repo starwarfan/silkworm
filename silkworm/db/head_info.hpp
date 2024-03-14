@@ -17,7 +17,7 @@
 #pragma once
 
 #include <silkworm/core/types/head_info.hpp>
-#include <silkworm/db/mdbx.hpp>
+#include <silkworm/db/mdbx/mdbx.hpp>
 
 namespace silkworm::db {
 
