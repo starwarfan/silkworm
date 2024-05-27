@@ -26,6 +26,7 @@
 #include <silkworm/infra/test_util/log.hpp>
 #include <silkworm/infra/test_util/task_runner.hpp>
 #include <silkworm/node/stagedsync/execution_engine.hpp>
+#include <silkworm/node/test_util/mock_execution_engine.hpp>
 #include <silkworm/node/test_util/temp_chain_data_node_settings.hpp>
 
 namespace silkworm::execution::api {
@@ -37,45 +38,6 @@ using silkworm::db::test_util::TempChainData;
 using silkworm::node::test_util::make_node_settings_from_temp_chain_data;
 using silkworm::test_util::SetLogVerbosityGuard;
 using silkworm::test_util::TaskRunner;
-
-class MockExecutionEngine : public stagedsync::ExecutionEngine {
-  public:
-    MockExecutionEngine(boost::asio::io_context& ioc, NodeSettings& ns, db::RWAccess dba)
-        : ExecutionEngine(ioc, ns, std::move(dba)) {}
-    ~MockExecutionEngine() override = default;
-
-    MOCK_METHOD((void), open, ());
-    MOCK_METHOD((void), close, ());
-
-    MOCK_METHOD((void), insert_blocks, (const std::vector<std::shared_ptr<Block>>&), (override));
-    MOCK_METHOD((stagedsync::VerificationResultFuture), verify_chain, (Hash), (override));
-    MOCK_METHOD((bool), notify_fork_choice_update1, (Hash));
-    MOCK_METHOD((bool), notify_fork_choice_update2, (Hash, Hash));
-    MOCK_METHOD((bool), notify_fork_choice_update3, (Hash, Hash, Hash));
-    bool notify_fork_choice_update(Hash head_block_hash,
-                                   std::optional<Hash> finalized_block_hash,
-                                   std::optional<Hash> safe_block_hash) override {
-        if (finalized_block_hash && safe_block_hash) {
-            return notify_fork_choice_update3(head_block_hash, *finalized_block_hash, *safe_block_hash);
-        } else {
-            if (finalized_block_hash) {
-                return notify_fork_choice_update2(head_block_hash, *finalized_block_hash);
-            } else {
-                return notify_fork_choice_update1(head_block_hash);
-            }
-        }
-        return false;
-    }
-
-    MOCK_METHOD((BlockId), last_fork_choice, (), (const, override));
-    MOCK_METHOD((BlockId), last_finalized_block, (), (const, override));
-    MOCK_METHOD((BlockId), last_safe_block, (), (const, override));
-
-    MOCK_METHOD((std::optional<BlockNum>), get_block_number, (Hash), (const, override));
-
-    MOCK_METHOD((BlockHeaders), get_last_headers, (uint64_t), (const, override));
-    MOCK_METHOD((BlockNum), block_progress, (), (const, override));
-};
 
 struct DirectServiceTest : public TaskRunner {
     explicit DirectServiceTest()
