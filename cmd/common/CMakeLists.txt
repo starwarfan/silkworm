@@ -20,6 +20,8 @@ if(NOT SILKWORM_CORE_ONLY)
   set(COMMON_SRC
       common.cpp
       common.hpp
+      human_size_option.cpp
+      human_size_option.hpp
       ip_endpoint_option.cpp
       ip_endpoint_option.hpp
       shutdown_signal.cpp
