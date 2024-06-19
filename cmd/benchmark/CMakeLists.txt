@@ -21,6 +21,7 @@ add_executable(benchmark_test benchmark_test.cpp ${SILKWORM_BENCHMARK_TESTS})
 target_link_libraries(
   benchmark_test
   silkworm_infra
+  silkworm_infra_test_util
   silkworm_node
   silkworm_rpcdaemon
   silkworm_rpcdaemon_test_util
