@@ -17,12 +17,14 @@
 #pragma once
 
 #include <silkworm/db/snapshots/snapshot_reader.hpp>
+#include <silkworm/db/snapshots/snapshot_writer.hpp>
 
 #include "txn_snapshot_word_serializer.hpp"
 
 namespace silkworm::snapshots {
 
 using TransactionSnapshotReader = SnapshotReader<TransactionSnapshotWordDeserializer>;
+using TransactionSnapshotWriter = SnapshotWriter<TransactionSnapshotWordSerializer>;
 
 template <BytesOrByteView TBytes>
 using TransactionSnapshotPayloadRlpReader = SnapshotReader<TransactionSnapshotWordPayloadRlpDeserializer<TBytes>>;
