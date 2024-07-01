@@ -24,7 +24,8 @@ struct SnapshotBundleFactoryImpl : public snapshots::SnapshotBundleFactory {
     ~SnapshotBundleFactoryImpl() override = default;
 
     snapshots::SnapshotBundle make(PathByTypeProvider snapshot_path, PathByTypeProvider index_path) const override;
-    std::vector<std::shared_ptr<snapshots::IndexBuilder>> index_builders(snapshots::SnapshotPath seg_file) const override;
+    snapshots::SnapshotBundle make(const std::filesystem::path& dir_path, BlockNumRange range) const override;
+    std::vector<std::shared_ptr<snapshots::IndexBuilder>> index_builders(const snapshots::SnapshotPath& seg_file) const override;
 };
 
 }  // namespace silkworm::db
