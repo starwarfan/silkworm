@@ -18,11 +18,9 @@
 
 #include <memory>
 
-namespace silkworm::db {
+#include "data_migration_command.hpp"
 
-struct DataMigrationCommand {
-    virtual ~DataMigrationCommand() = default;
-};
+namespace silkworm::db {
 
 struct DataMigrationResult {
     virtual ~DataMigrationResult() = default;
@@ -34,7 +32,7 @@ struct DataMigration {
     void run();
 
   protected:
-    virtual std::unique_ptr<DataMigrationCommand> next_command();
+    virtual std::unique_ptr<DataMigrationCommand> next_command() = 0;
     virtual std::shared_ptr<DataMigrationResult> migrate(std::unique_ptr<DataMigrationCommand> command) = 0;
     virtual void index(std::shared_ptr<DataMigrationResult> result) = 0;
     virtual void commit(std::shared_ptr<DataMigrationResult> result) = 0;
