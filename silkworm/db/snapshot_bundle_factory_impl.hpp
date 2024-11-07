@@ -21,7 +21,8 @@
 
 namespace silkworm::db {
 
-struct SnapshotBundleFactoryImpl : public snapshots::SnapshotBundleFactory {
+class SnapshotBundleFactoryImpl : public snapshots::SnapshotBundleFactory {
+  public:
     explicit SnapshotBundleFactoryImpl(snapshots::Schema::RepositoryDef schema)
         : schema_{std::move(schema)} {}
     ~SnapshotBundleFactoryImpl() override = default;
