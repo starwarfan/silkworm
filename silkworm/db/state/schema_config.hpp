@@ -17,9 +17,12 @@
 #pragma once
 
 #include "../datastore/common/entity_name.hpp"
+#include "../datastore/snapshots/schema.hpp"
 
 namespace silkworm::db::state {
 
 inline constexpr datastore::EntityName kStateRepositoryName{"State"};
+
+snapshots::Schema::RepositoryDef make_state_repository_schema();
 
 }  // namespace silkworm::db::state
