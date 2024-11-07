@@ -24,15 +24,6 @@ std::vector<std::shared_ptr<IndexBuilder>> StateBundleFactory::index_builders(co
     return {};
 }
 
-std::vector<std::shared_ptr<IndexBuilder>> StateBundleFactory::index_builders(const SnapshotPathList& segment_paths) const {
-    std::vector<std::shared_ptr<IndexBuilder>> all_builders;
-    for (const auto& path : segment_paths) {
-        auto builders = index_builders(path);
-        all_builders.insert(all_builders.end(), builders.begin(), builders.end());
-    }
-    return all_builders;
-}
-
 SnapshotPathList StateBundleFactory::index_dependency_paths(const SnapshotPath& /*index_path*/) const {
     return {};
 }
