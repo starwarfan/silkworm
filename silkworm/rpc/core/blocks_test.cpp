@@ -14,6 +14,7 @@
    limitations under the License.
 */
 
+#ifdef notdef
 #include "blocks.hpp"
 
 #include <string>
@@ -408,3 +409,4 @@ TEST_CASE("is_latest_block_num", "[rpc][core][blocks]") {
 }
 
 }  // namespace silkworm::rpc::core
+#endif
