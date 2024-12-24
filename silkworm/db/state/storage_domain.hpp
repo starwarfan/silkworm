@@ -23,6 +23,10 @@
 
 namespace silkworm::db::state {
 
+using StorageDomainGetLatestQuery = datastore::kvdb::DomainGetLatestQuery<StorageAddressAndLocationKVDBEncoder, Bytes32KVDBCodec>;
+using StorageDomainPutQuery = datastore::kvdb::DomainPutQuery<StorageAddressAndLocationKVDBEncoder, Bytes32KVDBCodec>;
+using StorageDomainDeleteQuery = datastore::kvdb::DomainDeleteQuery<StorageAddressAndLocationKVDBEncoder, Bytes32KVDBCodec>;
+
 using StorageDomainKVSegmentReader = snapshots::segment::KVSegmentReader<StorageAddressAndLocationDecoder, Bytes32Decoder>;
 
 }  // namespace silkworm::db::state
