@@ -46,7 +46,7 @@ struct HistoryRangeInPeriodQuery {
         return !!v;
     }
 
-    static std::pair<Key, Value> kv_pair_from_cursor(std::shared_ptr<ROCursor> cursor, bool has_large_values) {
+    static ResultItem kv_pair_from_cursor(std::shared_ptr<ROCursor> cursor, bool has_large_values) {
         SILKWORM_ASSERT(cursor);
         CursorIterator any_it{
             std::move(cursor),
@@ -63,7 +63,7 @@ struct HistoryRangeInPeriodQuery {
     }
 
     static auto kv_pair_from_cursor_func(bool has_large_values) {
-        return [=](std::shared_ptr<ROCursor> cursor) -> std::pair<Key, Value> {
+        return [=](std::shared_ptr<ROCursor> cursor) -> ResultItem {
             return kv_pair_from_cursor(std::move(cursor), has_large_values);
         };
     }
@@ -74,9 +74,15 @@ struct HistoryRangeInPeriodQuery {
         CursorMoveIterator begin_it;
         std::function<std::shared_ptr<ROCursor>(std::shared_ptr<ROCursor>)> seek_func;
 
-        if (entity.has_large_values) {
-            auto begin_cursor = tx.ro_cursor(entity.values_table);
-            if (begin_cursor->to_first(false)) {
+        std::unique_ptr<ROCursor> begin_cursor;
+        if (entity.values_table.value_mode == mdbx::value_mode::multi) {
+            begin_cursor = tx.ro_cursor_dup_sort(entity.values_table);
+        } else {
+            begin_cursor = tx.ro_cursor(entity.values_table);
+        }
+
+        if (begin_cursor->to_first(false)) {
+            if (entity.has_large_values) {
                 begin_it = CursorMoveIterator{std::move(begin_cursor), MoveOperation::get_current};
 
                 seek_func = [ts_range, has_large_values = entity.has_large_values, skip_current_key = std::make_shared<bool>()](std::shared_ptr<ROCursor> cursor) -> std::shared_ptr<ROCursor> {
@@ -116,10 +122,7 @@ struct HistoryRangeInPeriodQuery {
                     }
                     return {};
                 };
-            }
-        } else {
-            auto begin_cursor = tx.ro_cursor_dup_sort(entity.values_table);
-            if (begin_cursor->to_first(false)) {
+            } else {
                 begin_it = CursorMoveIterator{std::move(begin_cursor), MoveOperation::multi_nextkey_firstvalue};
 
                 seek_func = [ts_range, has_large_values = entity.has_large_values](std::shared_ptr<ROCursor> base_cursor) -> std::shared_ptr<ROCursor> {
