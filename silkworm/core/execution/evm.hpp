@@ -93,10 +93,14 @@ class EVM {
     evmc::VM& vm() noexcept { return evm1_; }
 
     /// Returns the reference to the evmone's internal interface for EVM.
+    /// Only safe to call when is_evmone_ is true.
     evmone::VM& vm_impl() noexcept {
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
         return *static_cast<evmone::VM*>(evm1_.get_raw_pointer());
     }
+
+    /// Whether evm1_ is backed by evmone (true) or an external VM loaded at runtime (false).
+    static bool is_evmone_;
 
     const Block& block() const noexcept { return block_; }
 

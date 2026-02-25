@@ -9,7 +9,10 @@
 #include <memory>
 #include <utility>
 
+#include <cstdlib>
+
 #include <ethash/keccak.hpp>
+#include <evmc/loader.h>
 #include <evmone/evmone.h>
 #include <evmone/tracing.hpp>
 
@@ -46,20 +49,40 @@ class DelegatingTracer : public evmone::Tracer {
     IntraBlockState& intra_block_state_;
 };
 
+static evmc_vm* create_evm_instance() {
+    const char* evm_path = std::getenv("SILKWORM_EVM");
+    if (evm_path && evm_path[0] != '\0') {
+        evmc_loader_error_code err{EVMC_LOADER_UNSPECIFIED_ERROR};
+        evmc_vm* vm = evmc_load_and_configure(evm_path, &err);
+        if (vm) {
+            EVM::is_evmone_ = false;
+            return vm;
+        }
+    }
+    EVM::is_evmone_ = true;
+    return evmc_create_evmone();
+}
+
+bool EVM::is_evmone_{true};
+
 #ifdef __wasm__
-evmc::VM EVM::evm1_{evmc_create_evmone()};  // we cannot use SILKWORM_THREAD_LOCAL i.e. static in WASM (duplicate-decl-specifier)
+evmc::VM EVM::evm1_{create_evm_instance()};
 #else
-SILKWORM_THREAD_LOCAL evmc::VM EVM::evm1_{evmc_create_evmone()};
+SILKWORM_THREAD_LOCAL evmc::VM EVM::evm1_{create_evm_instance()};
 #endif  // __wasm__
 
 EVM::EVM(const Block& block, IntraBlockState& state, const ChainConfig& config) noexcept
     : beneficiary{block.header.beneficiary},
       block_{block},
       state_{state},
-      config_{config} {}
+      config_{config} {
+    (void)evm1_.get_raw_pointer();  // force thread-local init so is_evmone_ is set
+}
 
 EVM::~EVM() {
-    vm_impl().remove_tracers();
+    if (is_evmone_) {
+        vm_impl().remove_tracers();
+    }
 }
 
 CallResult EVM::execute(const Transaction& txn, uint64_t gas) noexcept {
@@ -271,6 +294,15 @@ evmc_result EVM::execute(const evmc_message& message, ByteView code, const evmc:
         return exo_evm->execute(exo_evm, &EvmHost::get_interface(), host.to_context(), rev, &message,
                                 code.data(), code.size());
     }
+    if (!is_evmone_) {
+        EvmHost host{*this};
+        try {
+            return evm1_.get_raw_pointer()->execute(evm1_.get_raw_pointer(), &EvmHost::get_interface(), host.to_context(), rev, &message,
+                                                    code.data(), code.size());
+        } catch (...) {
+            return evmc_result{.status_code = EVMC_INTERNAL_ERROR, .gas_left = 0};
+        }
+    }
     return execute_with_baseline_interpreter(rev, message, code, code_hash);
 }
 
@@ -302,12 +334,16 @@ evmc_revision EVM::revision() const noexcept {
 }
 
 void EVM::add_tracer(EvmTracer& tracer) noexcept {
-    vm_impl().add_tracer(std::make_unique<DelegatingTracer>(tracer, state_));
+    if (is_evmone_) {
+        vm_impl().add_tracer(std::make_unique<DelegatingTracer>(tracer, state_));
+    }
     tracers_.push_back(std::ref(tracer));
 }
 
 void EVM::remove_tracers() noexcept {
-    vm_impl().remove_tracers();
+    if (is_evmone_) {
+        vm_impl().remove_tracers();
+    }
     tracers_.clear();
 }
 

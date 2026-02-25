@@ -396,7 +396,8 @@ TEST_CASE("CHAINID instruction") {
 
     InMemoryState state;
 
-    ExecutionProcessor processor{block, *protocol::rule_set_factory(config), state, config, true};
+    auto rule_set{protocol::rule_set_factory(config)};
+    ExecutionProcessor processor{block, *rule_set, state, config, true};
     processor.evm().state().add_to_balance(caller, kEther);
     processor.evm().state().set_code(*txn.to, code);
 

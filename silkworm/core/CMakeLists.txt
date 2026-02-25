@@ -20,6 +20,7 @@ endif()
 set(SILKWORM_CORE_PUBLIC_LIBS
     ethash::ethash
     evmc
+    evmc::loader
     evmone
     intx::intx
     magic_enum::magic_enum

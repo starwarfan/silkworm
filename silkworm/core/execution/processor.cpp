@@ -158,53 +158,118 @@ void ExecutionProcessor::execute_transaction(const Transaction& txn, Receipt& re
     SILKWORM_ASSERT(g0 <= INT64_MAX);  // true due to the precondition (transaction must be valid)
     const auto execution_gas_limit = txn.gas_limit - static_cast<uint64_t>(g0);
 
-    // Execute transaction with evmone APIv2.
-    // This must be done before the Silkworm execution so that the state is unmodified.
-    // evmone will not modify the state itself: state is read-only and the state modifications
-    // are provided as the state diff in the returned receipt.
+    // evmone::state::transition() uses evmone-specific APIs (execute_cached_code, get_tracer)
+    // that are not available on external VMs. Only call it when the VM is evmone.
+    if (EVM::is_evmone_) {
+        // Execute transaction with evmone APIv2.
+        // This must be done before the Silkworm execution so that the state is unmodified.
+        // evmone will not modify the state itself: state is read-only and the state modifications
+        // are provided as the state diff in the returned receipt.
 
-    // EIP-7623: Increase calldata cost
-    const int64_t floor_cost = rev >= EVMC_PRAGUE ? static_cast<int64_t>(protocol::floor_cost(txn)) : 0;
-    auto evm1_receipt = evmone::state::transition(
-        evm1_state_view, evm1_block_, evm1_block_hashes, evm1_txn, rev, evm_.vm(), {.execution_gas_limit = static_cast<int64_t>(execution_gas_limit), .min_gas_cost = floor_cost});
+        // EIP-7623: Increase calldata cost
+        const int64_t floor_cost = rev >= EVMC_PRAGUE ? static_cast<int64_t>(protocol::floor_cost(txn)) : 0;
+        auto evm1_receipt = evmone::state::transition(
+            evm1_state_view, evm1_block_, evm1_block_hashes, evm1_txn, rev, evm_.vm(), {.execution_gas_limit = static_cast<int64_t>(execution_gas_limit), .min_gas_cost = floor_cost});
 
-    auto gas_used = static_cast<uint64_t>(evm1_receipt.gas_used);
-    cumulative_gas_used_ += gas_used;
+        auto gas_used = static_cast<uint64_t>(evm1_receipt.gas_used);
+        cumulative_gas_used_ += gas_used;
 
-    // Prepare the receipt using the result from evmone.
-    receipt.type = txn.type;
-    receipt.success = evm1_receipt.status == EVMC_SUCCESS;
-    receipt.cumulative_gas_used = cumulative_gas_used_;
-    receipt.logs.clear();  // can be dirty
-    receipt.logs.reserve(evm1_receipt.logs.size());
-    for (auto& [addr, data, topics] : evm1_receipt.logs)
-        receipt.logs.emplace_back(Log{addr, std::move(topics), std::move(data)});
-    receipt.bloom = logs_bloom(receipt.logs);
+        // Prepare the receipt using the result from evmone.
+        receipt.type = txn.type;
+        receipt.success = evm1_receipt.status == EVMC_SUCCESS;
+        receipt.cumulative_gas_used = cumulative_gas_used_;
+        receipt.logs.clear();  // can be dirty
+        receipt.logs.reserve(evm1_receipt.logs.size());
+        for (auto& [addr, data, topics] : evm1_receipt.logs)
+            receipt.logs.emplace_back(Log{addr, std::move(topics), std::move(data)});
+        receipt.bloom = logs_bloom(receipt.logs);
 
-    if (evm1_v2_) {
-        // Apply the state diff produced by evmone APIv2 to the state and skip the Silkworm execution.
-        const auto& state_diff = evm1_receipt.state_diff;
-        for (const auto& m : state_diff.modified_accounts) {
-            if (m.code) {
-                state_.create_contract(m.addr, eip7702::is_code_delegated(*m.code));
-                state_.set_code(m.addr, *m.code);
+        if (evm1_v2_) {
+            // Apply the state diff produced by evmone APIv2 to the state and skip the Silkworm execution.
+            const auto& state_diff = evm1_receipt.state_diff;
+            for (const auto& m : state_diff.modified_accounts) {
+                if (m.code) {
+                    state_.create_contract(m.addr, eip7702::is_code_delegated(*m.code));
+                    state_.set_code(m.addr, *m.code);
+                }
+
+                auto& acc = state_.get_or_create_object(m.addr);
+                acc.current->nonce = m.nonce;
+                acc.current->balance = m.balance;
+
+                auto& storage = state_.storage_[m.addr];
+                for (const auto& [k, v] : m.modified_storage) {
+                    storage.committed[k].original = v;
+                }
             }
+            for (const auto& a : state_diff.deleted_accounts) {
+                state_.destruct(a);
+            }
+            return;
+        }
 
-            auto& acc = state_.get_or_create_object(m.addr);
-            acc.current->nonce = m.nonce;
-            acc.current->balance = m.balance;
+        // Non-v2 path: run old Silkworm execution for cross-validation.
+        state_.clear_journal_and_substate();
 
-            auto& storage = state_.storage_[m.addr];
-            for (const auto& [k, v] : m.modified_storage) {
-                storage.committed[k].original = v;
+        const std::optional<evmc::address> sender{txn.sender()};
+        SILKWORM_ASSERT(sender);
+
+        update_access_lists(*sender, txn, rev);
+
+        if (txn.to) {
+            state_.set_nonce(*sender, txn.nonce + 1);
+        }
+
+        const BlockHeader& header{evm_.block().header};
+
+        const intx::uint256 sender_initial_balance{state_.get_balance(*sender)};
+        const intx::uint256 recipient_initial_balance{state_.get_balance(evm_.beneficiary)};
+
+        const intx::uint256 base_fee_per_gas{header.base_fee_per_gas.value_or(0)};
+        const intx::uint256 effective_gas_price{txn.effective_gas_price(base_fee_per_gas)};
+        state_.subtract_from_balance(*sender, txn.gas_limit * effective_gas_price);
+
+        const intx::uint256 blob_gas_price{header.blob_gas_price().value_or(0)};
+        state_.subtract_from_balance(*sender, txn.total_blob_gas() * blob_gas_price);
+
+        const CallResult vm_res = evm_.execute(txn, execution_gas_limit);
+        SILKWORM_ASSERT((vm_res.status == EVMC_SUCCESS) == receipt.success);
+        SILKWORM_ASSERT(state_.logs().size() == receipt.logs.size());
+
+        auto gas_left = calculate_refund_gas(txn, vm_res.gas_left, vm_res.gas_refund);
+
+        gas_used = txn.gas_limit - gas_left;
+
+        if (evm().revision() >= EVMC_PRAGUE) {
+            gas_used = std::max(gas_used, protocol::floor_cost(txn));
+            SILKWORM_ASSERT(gas_used <= txn.gas_limit);
+        }
+
+        gas_left = txn.gas_limit - gas_used;
+        state_.add_to_balance(*txn.sender(), gas_left * effective_gas_price);
+
+        const intx::uint256 amount{txn.priority_fee_per_gas(base_fee_per_gas) * gas_used};
+        state_.add_to_balance(evm_.beneficiary, amount);
+
+        if (rev >= EVMC_LONDON) {
+            const evmc::address* burnt_contract{protocol::bor::config_value_lookup(evm_.config().burnt_contract,
+                                                                                   header.number)};
+            if (burnt_contract) {
+                const intx::uint256 would_be_burnt{gas_used * base_fee_per_gas};
+                state_.add_to_balance(*burnt_contract, would_be_burnt);
             }
         }
-        for (const auto& a : state_diff.deleted_accounts) {
-            state_.destruct(a);
-        }
+
+        rule_set_.add_fee_transfer_log(state_, amount, *sender, sender_initial_balance,
+                                       evm_.beneficiary, recipient_initial_balance);
+
+        state_.finalize_transaction(rev);
+
+        check_evm1_execution_result(evm1_receipt.state_diff, state_);
         return;
     }
 
+    // External VM path: use Silkworm execution only (no evmone APIv2 cross-validation).
     state_.clear_journal_and_substate();
 
     const std::optional<evmc::address> sender{txn.sender()};
@@ -213,7 +278,6 @@ void ExecutionProcessor::execute_transaction(const Transaction& txn, Receipt& re
     update_access_lists(*sender, txn, rev);
 
     if (txn.to) {
-        // EVM itself increments the nonce for contract creation
         state_.set_nonce(*sender, txn.nonce + 1);
     }
 
@@ -222,33 +286,38 @@ void ExecutionProcessor::execute_transaction(const Transaction& txn, Receipt& re
     const intx::uint256 sender_initial_balance{state_.get_balance(*sender)};
     const intx::uint256 recipient_initial_balance{state_.get_balance(evm_.beneficiary)};
 
-    // EIP-1559 normal gas cost
     const intx::uint256 base_fee_per_gas{header.base_fee_per_gas.value_or(0)};
     const intx::uint256 effective_gas_price{txn.effective_gas_price(base_fee_per_gas)};
     state_.subtract_from_balance(*sender, txn.gas_limit * effective_gas_price);
 
-    // EIP-4844 blob gas cost (calc_data_fee)
     const intx::uint256 blob_gas_price{header.blob_gas_price().value_or(0)};
     state_.subtract_from_balance(*sender, txn.total_blob_gas() * blob_gas_price);
 
     const CallResult vm_res = evm_.execute(txn, execution_gas_limit);
-    SILKWORM_ASSERT((vm_res.status == EVMC_SUCCESS) == receipt.success);
-    SILKWORM_ASSERT(state_.logs().size() == receipt.logs.size());
 
     auto gas_left = calculate_refund_gas(txn, vm_res.gas_left, vm_res.gas_refund);
 
-    gas_used = txn.gas_limit - gas_left;
+    auto gas_used = txn.gas_limit - gas_left;
 
-    //  EIP-7623: Increase calldata cost
     if (evm().revision() >= EVMC_PRAGUE) {
         gas_used = std::max(gas_used, protocol::floor_cost(txn));
         SILKWORM_ASSERT(gas_used <= txn.gas_limit);
     }
 
     gas_left = txn.gas_limit - gas_used;
+
+    cumulative_gas_used_ += gas_used;
+
+    receipt.type = txn.type;
+    receipt.success = vm_res.status == EVMC_SUCCESS;
+    receipt.cumulative_gas_used = cumulative_gas_used_;
+    receipt.logs.clear();
+    for (const auto& log : state_.logs())
+        receipt.logs.emplace_back(log);
+    receipt.bloom = logs_bloom(receipt.logs);
+
     state_.add_to_balance(*txn.sender(), gas_left * effective_gas_price);
 
-    // award the fee recipient
     const intx::uint256 amount{txn.priority_fee_per_gas(base_fee_per_gas) * gas_used};
     state_.add_to_balance(evm_.beneficiary, amount);
 
@@ -265,8 +334,6 @@ void ExecutionProcessor::execute_transaction(const Transaction& txn, Receipt& re
                                    evm_.beneficiary, recipient_initial_balance);
 
     state_.finalize_transaction(rev);
-
-    check_evm1_execution_result(evm1_receipt.state_diff, state_);
 }
 
 CallResult ExecutionProcessor::call(const Transaction& txn, const std::vector<std::shared_ptr<EvmTracer>>& tracers, bool refund) noexcept {
