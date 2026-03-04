@@ -83,86 +83,98 @@ def fix_block_rlp(raw_hex):
             
     return "0x" + rlp.encode([header, fixed_txs, ommers]).hex()
 
-def build_test_json(rpc_url, block_number_hex):
-    print(f"Fetching block {block_number_hex} from {rpc_url}...")
+def build_test_json(rpc_url, start_block_int, end_block_int):
+    print(f"Fetching blocks {start_block_int} to {end_block_int} from {rpc_url}...")
     
-    block = rpc_call(rpc_url, "eth_getBlockByNumber", [block_number_hex, True])
-    if not block:
-        raise Exception(f"Block {block_number_hex} not found")
-        
-    print(f"Block contains {len(block['transactions'])} transactions")
+    blocks_data = []
+    for bn in range(start_block_int, end_block_int + 1):
+        bn_hex = hex(bn)
+        block = rpc_call(rpc_url, "eth_getBlockByNumber", [bn_hex, True])
+        if not block:
+            raise Exception(f"Block {bn_hex} not found")
+        print(f"Block {bn} contains {len(block['transactions'])} transactions")
+        blocks_data.append(block)
     
-    # 1. Fetch prestate traces
+    # 1. Fetch prestate traces for all blocks in the range
     print("Fetching prestate traces (this requires archive node + prestateTracer)...")
-    traces = rpc_call(rpc_url, "debug_traceBlockByNumber", [block_number_hex, {"tracer": "prestateTracer"}])
     
     merged_prestate = {}
-    for tx_trace in traces:
-        if 'result' in tx_trace and tx_trace['result']:
-            for addr, state in tx_trace['result'].items():
-                if addr not in merged_prestate:
-                    merged_prestate[addr] = state
-
-    pre_state = {}
-    for addr, state in merged_prestate.items():
-        pre_state[addr] = {
-            "balance": state.get("balance", "0x0"),
-            "nonce": state.get("nonce", "0x0"),
-            "code": state.get("code", "0x"),
-            "storage": state.get("storage", {})
-        }
+    for bn in range(start_block_int, end_block_int + 1):
+        bn_hex = hex(bn)
+        print(f"Tracing prestate for block {bn}...")
+        traces = rpc_call(rpc_url, "debug_traceBlockByNumber", [bn_hex, {"tracer": "prestateTracer"}])
         
-    print(f"Total accounts in pre-state: {len(pre_state)}")
+        for tx_trace in traces:
+            if 'result' in tx_trace and tx_trace['result']:
+                for addr, state in tx_trace['result'].items():
+                    if addr not in merged_prestate:
+                        # First time seeing this address, copy its full state
+                        merged_prestate[addr] = {
+                            "balance": state.get("balance", "0x0"),
+                            "nonce": state.get("nonce", "0x0"),
+                            "code": state.get("code", "0x"),
+                            "storage": state.get("storage", {}).copy() if "storage" in state else {}
+                        }
+                    else:
+                        # Address already seen, but maybe it accessed new storage keys?
+                        # Since we are iterating chronologically, the first time a storage key
+                        # is accessed across ALL transactions, its pre-state is the initial state
+                        # at the beginning of `start_block`.
+                        if "storage" in state:
+                            for sk, sv in state["storage"].items():
+                                if sk not in merged_prestate[addr]["storage"]:
+                                    merged_prestate[addr]["storage"][sk] = sv
+        
+    print(f"Total accounts in pre-state: {len(merged_prestate)}")
 
     # 2. Fetch raw blocks for RLP
     print("Fetching raw blocks for RLP generation...")
-    prev_block_hex = hex(int(block_number_hex, 16) - 1)
+    prev_block_hex = hex(start_block_int - 1)
     raw_genesis_block = rpc_call(rpc_url, "debug_getRawBlock", [prev_block_hex])
-    raw_test_block = rpc_call(rpc_url, "debug_getRawBlock", [block_number_hex])
     
-    # In some custom chains, tx lists in raw RLP aren't properly wrapped as typed txs
-    # We parse and re-wrap them for Silkworm's decoder
-    
-    # For genesis block in tests, it's safer to provide an empty block (no txs, no ommers)
-    # but with the correct header, so we patch it:
     decoded_genesis = rlp.decode(bytes.fromhex(raw_genesis_block[2:]))
     empty_genesis_rlp = "0x" + rlp.encode([decoded_genesis[0], [], []]).hex()
     
-    fixed_test_block_rlp = fix_block_rlp(raw_test_block)
+    test_blocks = []
+    for bn in range(start_block_int, end_block_int + 1):
+        bn_hex = hex(bn)
+        raw_test_block = rpc_call(rpc_url, "debug_getRawBlock", [bn_hex])
+        fixed_test_block_rlp = fix_block_rlp(raw_test_block)
+        
+        # Find corresponding block data
+        block = next(b for b in blocks_data if b["number"] == bn_hex)
+        
+        test_blocks.append({
+            "rlp": fixed_test_block_rlp,
+            "blockHeader": {
+                "coinbase": block["miner"],
+                "difficulty": block.get("difficulty", "0x0"),
+                "gasLimit": block["gasLimit"],
+                "number": block["number"],
+                "timestamp": block["timestamp"],
+                "parentHash": block["parentHash"],
+                "bloom": block.get("logsBloom", "0x0"),
+                "extraData": block.get("extraData", "0x"),
+                "gasUsed": block["gasUsed"],
+                "receiptTrie": block.get("receiptsRoot", "0x0"),
+                "stateRoot": block["stateRoot"],
+                "transactionsTrie": block.get("transactionsRoot", "0x0"),
+                "uncleHash": block.get("sha3Uncles", "0x0"),
+                "baseFeePerGas": block.get("baseFeePerGas", "0x0"),
+                "withdrawalsRoot": block.get("withdrawalsRoot", "0x0")
+            }
+        })
 
-    test_name = f"RealBlock_{int(block_number_hex, 16)}"
+    test_name = f"RealBlocks_{start_block_int}_to_{end_block_int}"
     
     # Build the JSON structure matching ethereum-tests/BlockchainTests
     test_json = {
         test_name: {
             "network": "Shanghai", # Default, could be customized
             "genesisRLP": empty_genesis_rlp,
-            "pre": pre_state,
+            "pre": merged_prestate,
             "postState": {}, # Silkworm test runner will complain without it, though we ignore its check
-            "blocks": [
-                {
-                    "rlp": fixed_test_block_rlp,
-                    # We don't necessarily need "transactions" array if "rlp" is provided,
-                    # but including blockHeader for clarity
-                    "blockHeader": {
-                        "coinbase": block["miner"],
-                        "difficulty": block.get("difficulty", "0x0"),
-                        "gasLimit": block["gasLimit"],
-                        "number": block["number"],
-                        "timestamp": block["timestamp"],
-                        "parentHash": block["parentHash"],
-                        "bloom": block.get("logsBloom", "0x0"),
-                        "extraData": block.get("extraData", "0x"),
-                        "gasUsed": block["gasUsed"],
-                        "receiptTrie": block.get("receiptsRoot", "0x0"),
-                        "stateRoot": block["stateRoot"],
-                        "transactionsTrie": block.get("transactionsRoot", "0x0"),
-                        "uncleHash": block.get("sha3Uncles", "0x0"),
-                        "baseFeePerGas": block.get("baseFeePerGas", "0x0"),
-                        "withdrawalsRoot": block.get("withdrawalsRoot", "0x0")
-                    }
-                }
-            ]
+            "blocks": test_blocks
         }
     }
 
@@ -170,22 +182,29 @@ def build_test_json(rpc_url, block_number_hex):
     return int_to_hex(test_json)
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Fetch a real block and build a Silkworm-compatible JSON test case")
+    parser = argparse.ArgumentParser(description="Fetch a real block (or range) and build a Silkworm-compatible JSON test case")
     parser.add_argument("--rpc", type=str, required=True, help="RPC Node URL")
-    parser.add_argument("--block", type=str, required=True, help="Block number (hex or dec)")
+    parser.add_argument("--block", type=str, required=True, help="Block number or range (e.g. 15069590 or 30000-30010)")
     parser.add_argument("--out", type=str, default="real_block_test.json", help="Output JSON file path")
     args = parser.parse_args()
     
-    if args.block.startswith("0x"):
-        block_hex = args.block
+    if "-" in args.block:
+        parts = args.block.split("-")
+        start_block = int(parts[0], 16) if parts[0].startswith("0x") else int(parts[0])
+        end_block = int(parts[1], 16) if parts[1].startswith("0x") else int(parts[1])
     else:
-        block_hex = hex(int(args.block))
+        start_block = int(args.block, 16) if args.block.startswith("0x") else int(args.block)
+        end_block = start_block
         
-    test_json = build_test_json(args.rpc, block_hex)
+    if start_block > end_block:
+        print("Error: start block must be <= end block")
+        sys.exit(1)
+        
+    test_json = build_test_json(args.rpc, start_block, end_block)
     
     with open(args.out, "w") as f:
         json.dump(test_json, f, indent=2)
         
     print(f"Test saved to {args.out}")
     print("\nNote: To run this test in Silkworm, you may need to patch cmd/test/ethereum.cpp")
-    print("to ignore 'kWrongBaseFee' and 'postState' validations for custom chains.")
+    print("to ignore 'kWrongBaseFee', 'kUnknownParent' and 'postState' validations for custom chains.")
