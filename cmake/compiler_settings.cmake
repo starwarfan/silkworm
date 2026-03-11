@@ -103,6 +103,11 @@ endif()
 # Position independent code
 set(CMAKE_POSITION_INDEPENDENT_CODE TRUE)
 
+# Allow multiple definitions to resolve conflicts between OpenSSL and stun_msg
+if("${CMAKE_CXX_COMPILER_ID}" MATCHES "GNU")
+  add_link_options(-Wl,--allow-multiple-definition)
+endif()
+
 # Stack
 set(SILKWORM_STACK_SIZE 0x1000000)
 
