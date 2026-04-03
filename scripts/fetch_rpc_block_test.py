@@ -129,7 +129,8 @@ def build_test_json(rpc_url, start_block_int, end_block_int):
 
     # 2. Fetch raw blocks for RLP
     print("Fetching raw blocks for RLP generation...")
-    prev_block_hex = hex(start_block_int - 1)
+    # Parent of block 0 is not block -1; use 0x0 (node-specific; some nodes expose genesis parent here).
+    prev_block_hex = hex(start_block_int - 1) if start_block_int > 0 else "0x0"
     raw_genesis_block = rpc_call(rpc_url, "debug_getRawBlock", [prev_block_hex])
     
     decoded_genesis = rlp.decode(bytes.fromhex(raw_genesis_block[2:]))

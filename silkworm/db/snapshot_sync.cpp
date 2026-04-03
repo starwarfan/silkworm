@@ -70,6 +70,14 @@ SnapshotSync::SnapshotSync(
       is_stopping_latch_{1} {
 }
 
+Task<void> SnapshotSync::seed_chaindata_from_snapshots() {
+    blocks_repository().reopen_folder();
+    datastore::kvdb::RWTxnManaged rw_txn = data_store_.chaindata.access_rw().start_rw_tx();
+    update_database(rw_txn, blocks_repository().max_timestamp_available(), [this] { return is_stopping_latch_.try_wait(); });
+    rw_txn.commit_and_stop();
+    co_return;
+}
+
 Task<void> SnapshotSync::run() {
     using namespace concurrency::awaitable_wait_for_all;
 
@@ -330,7 +338,13 @@ void SnapshotSync::update_block_headers(RWTxn& txn, BlockNum max_block_available
     // Check if Headers stage progress has already reached the max block in snapshots
     const auto last_progress{stages::read_stage_progress(txn, stages::kHeadersKey)};
     if (last_progress >= max_block_available) {
-        return;
+        // Stage progress can be at max while header tables were never backfilled from snapshots
+        // (e.g. staged_pipeline forward with STOP_AT_BLOCK skips Headers forward). Genesis (0) may exist
+        // from chain init while the rest is missing — require the head canonical hash.
+        if (read_canonical_header_hash(txn, max_block_available).has_value()) {
+            return;
+        }
+        SILK_WARN << "SnapshotSync: Headers progress is at max but canonical hash at head is missing; backfilling from snapshots";
     }
 
     SILK_INFO << "SnapshotSync: database update started";

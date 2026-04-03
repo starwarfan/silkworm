@@ -44,6 +44,10 @@ class SnapshotSync {
 
     Task<void> run();
 
+    /// Populate chaindata from snapshot segments only (no index rebuild / deletes under the snapshots dir).
+    /// Use from staged_pipeline when the snapshots path is read-only.
+    Task<void> seed_chaindata_from_snapshots();
+
     Task<void> download_snapshots();
     Task<void> wait_for_setup();
 

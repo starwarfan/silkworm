@@ -37,6 +37,9 @@
 #include <silkworm/infra/common/stopwatch.hpp>
 #include <silkworm/infra/concurrency/signal_handler.hpp>
 #include <silkworm/infra/concurrency/spawn.hpp>
+#include <silkworm/infra/concurrency/task.hpp>
+
+#include <boost/asio/io_context.hpp>
 #include <silkworm/node/stagedsync/execution_pipeline.hpp>
 #include <silkworm/node/stagedsync/stages/stage_bodies.hpp>
 #include <silkworm/node/stagedsync/stages/stage_interhashes/trie_cursor.hpp>
@@ -475,6 +478,44 @@ void forward(kvdb::EnvConfig& config, std::unique_ptr<DataDirectory>&& data_dire
 
     db::DataStore data_store{config, data_directory->snapshots().path()};
 
+    // Populate CanonicalHashes and related tables from snapshot segments when missing (see SnapshotSync::update_block_headers).
+    // Without this, staged forward can skip Headers while stage progress is already at max, leaving Senders/Execution with no work.
+    {
+        kvdb::ROTxnManaged ro_txn = data_store.chaindata().access_ro().start_ro_tx();
+        const auto chain_config_snap = db::read_chain_config(ro_txn);
+        ensure(chain_config_snap.has_value(), "Uninitialized Silkworm db or unknown/custom chain");
+        ro_txn.abort();
+
+        snapshots::SnapshotSettings snapshot_settings{
+            .no_downloader = true,
+            .stop_freezer = true,
+            .no_seeding = true,
+        };
+        struct EmptyStageScheduler : public datastore::StageScheduler {
+            Task<void> schedule(std::function<void(db::RWTxn&)> /*callback*/) override { co_return; }
+        };
+        EmptyStageScheduler empty_scheduler;
+        db::SnapshotSync snapshot_sync{
+            std::move(snapshot_settings),
+            chain_config_snap->chain_id,
+            data_store.ref(),
+            std::filesystem::path{},
+            empty_scheduler};
+
+        boost::asio::io_context io_context_snap;
+        std::thread ioc_thread_snap{[&]() {
+            boost::asio::executor_work_guard<boost::asio::io_context::executor_type> work{io_context_snap.get_executor()};
+            io_context_snap.run();
+        }};
+        auto _snap_fin = gsl::finally([&]() {
+            io_context_snap.stop();
+            ioc_thread_snap.join();
+        });
+        auto snap_sync_future =
+            concurrency::spawn_future(io_context_snap.get_executor(), snapshot_sync.seed_chaindata_from_snapshots());
+        snap_sync_future.get();
+    }
+
     kvdb::RWTxnManaged txn = data_store.chaindata().access_rw().start_rw_tx();
 
     // Commit is enabled by default in RWTxn(Managed), so we need to check here
@@ -522,8 +563,12 @@ void forward(kvdb::EnvConfig& config, std::unique_ptr<DataDirectory>&& data_dire
     };
 
     const auto forward_result = stage_pipeline.forward(txn, forward_point);
-    ensure(forward_result == stagedsync::Stage::Result::kSuccess,
-           [&]() { return "forward failed: " + std::string{magic_enum::enum_name(forward_result)}; });
+    // forward() returns kStoppedByEnv when STOP_AT_BLOCK matches head height or STOP_BEFORE_STAGE triggers;
+    // that is an expected outcome for bounded runs, not a hard failure.
+    if (forward_result != stagedsync::Stage::Result::kSuccess &&
+        forward_result != stagedsync::Stage::Result::kStoppedByEnv) {
+        ensure(false, [&]() { return "forward failed: " + std::string{magic_enum::enum_name(forward_result)}; });
+    }
 
     std::cout << "\n Staged pipeline forward up to block: " << forward_point << " completed\n";
 }
